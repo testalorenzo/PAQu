@@ -21,10 +21,13 @@ dependencies = [
 [project.optional-dependencies]
 plot = ["matplotlib>=3.3"]
 app  = ["pandas>=1.2", "networkx>=2.5", "joblib>=1.0"]
+sim  = ["seaborn>=0.13"]
 
 [project.urls]
 Homepage   = "https://github.com/testalorenzo/PAQu"
-Paper      = "https://doi.org/10.64898/2026.04.20.719668"
+Paper      = "https://doi.org/10.1073/pnas.2614319123"
+Preprint   = "https://doi.org/10.64898/2026.04.20.719668"
+Changelog  = "https://github.com/testalorenzo/PAQu/blob/main/CHANGELOG.md"
 Website    = "https://testalorenzo.github.io/PAQu_web/"
 
 [tool.setuptools.packages.find]

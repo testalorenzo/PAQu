@@ -9,7 +9,10 @@
   <a href="https://testalorenzo.github.io/PAQu_web/"><img src="https://img.shields.io/badge/website-PAQu-blue" alt="Website"/></a>
   <img src="https://img.shields.io/badge/python-3.8%2B-blue" alt="Python 3.8+"/>
   <img src="https://img.shields.io/badge/license-MIT-green" alt="License"/>
+  <img src="https://img.shields.io/badge/version-1.0.0-orange" alt="Version 1.0.0"/>
 </p>
+
+<p align="center"><b>Version 1.0.0</b> · <a href="CHANGELOG.md">Changelog</a></p>
 
 ---
 
@@ -20,6 +23,10 @@
 It was applied to study protein isoform differences in schizophrenia, revealing elevated C4A levels — but not C4B — in affected individuals versus controls.
 
 For more details, visit the [PAQu website](https://testalorenzo.github.io/PAQu_web/).
+
+### In plain terms
+
+A single gene can produce several slightly different versions of a protein, called *isoforms*, and these versions can do different jobs in our cells. The standard laboratory method for measuring proteins chops them into short fragments (peptides) and measures those. Many fragments are shared by several versions of the same protein, so it is often hard to say which version went up or down. PAQu solves this puzzle statistically: it combines the fragment measurements with RNA data from the same samples, estimates how much of each version is present, and reports how certain each estimate is.
 
 The method is described in:
 
@@ -61,6 +68,8 @@ Optional inputs enrich the model:
 |------|-------------|
 | `PAQu/` | Installable package — `PAQu` class (model + Gibbs sampler) |
 | `vignette.ipynb` | Interactive walkthrough with pre-rendered figures |
+| `CHANGELOG.md` | Version history |
+| `CITATION.cff` | Machine-readable citation information |
 
 ### `application/`
 
@@ -77,7 +86,7 @@ Optional inputs enrich the model:
 
 #### `simulations/realistic_simulations/`
 
-Semi-synthetic simulation study using real proteomics data. Data files (`annotations.csv`, `P_values.csv`, `T_values.csv`, `meta_peptide.csv`) are expected two levels above this folder (i.e. at the repository root). Run scripts from within this folder.
+Semi-synthetic simulation study built on the real proteomics data. It uses four of the real-data files (`annotations.csv`, `P_values.csv`, `T_values.csv`, `meta_peptide.csv`; see [Real data](#real-data)), which are expected at the repository root (two levels above this folder). Run the scripts from within this folder.
 
 | File | Description |
 |------|-------------|
@@ -116,7 +125,40 @@ Core dependencies (`numpy`, `scipy`, `tqdm`) are installed automatically. Option
 ```bash
 pip install "PAQu[plot]"        # matplotlib — for plot_convergence() and the vignette
 pip install "PAQu[app]"         # pandas, networkx, joblib — for the application scripts
-pip install "PAQu[plot,app]"    # everything
+pip install "PAQu[sim]"         # seaborn — for the simulation comparison figures
+pip install "PAQu[plot,app,sim]"  # everything
+```
+
+### Software and tested versions
+
+`pyproject.toml` declares minimum versions, but those lower bounds have not been tested. The analyses in the paper were run with the versions below.
+
+| Python package | Declared minimum | Tested with |
+|---|---|---|
+| Python | ≥ 3.8 | 3.12.5 |
+| numpy | ≥ 1.20 | 1.26.4 |
+| scipy | ≥ 1.7 | 1.13.1 |
+| tqdm | ≥ 4.0 | 4.66.5 |
+| pandas (`app`) | ≥ 1.2 | 2.2.2 |
+| networkx (`app`) | ≥ 2.5 | 3.3 |
+| joblib (`app`) | ≥ 1.0 | 1.4.2 |
+| matplotlib (`plot`) | ≥ 3.3 | 3.11.0 |
+| seaborn (`sim`) | ≥ 0.13 | 0.13.2 |
+
+The comparison methods in `simulations/realistic_simulations/` run in R. They were tested with **R 4.5.2** and **Bioconductor 3.22**:
+
+| R package | Tested with | Used for |
+|---|---|---|
+| IsoBayes | 1.8.0 | Competing isoform-quantification method |
+| edgeR | 4.8.2 | Differential-abundance test on IsoBayes output |
+| DESeq2 | 1.50.2 | Differential-abundance test on IsoBayes output |
+| limma | 3.66.0 | Differential-abundance test (limma-voom) on IsoBayes output |
+| ALDEx2 | 1.42.0 | Differential-abundance test on IsoBayes output |
+
+```r
+if (!requireNamespace("BiocManager", quietly = TRUE)) install.packages("BiocManager")
+BiocManager::install(version = "3.22")
+BiocManager::install(c("IsoBayes", "edgeR", "DESeq2", "limma", "ALDEx2"))
 ```
 
 ---
@@ -147,6 +189,126 @@ ci_lo, ci_hi      = model.credible_interval('D_storer', 1000) # 95% credible int
 # Convergence diagnostics
 fig = model.plot_convergence(burn_in=1000)
 ```
+
+---
+
+## Reproducing the results in the paper
+
+All scripts write their results as CSV files in the folder they are run from.
+
+**1. Fully synthetic simulations.** These need no external data.
+
+```bash
+pip install -e ".[plot,app,sim]"
+python simulations/synthetic_simulations.py
+```
+
+**2. Semi-synthetic simulations on real data.** Place the real-data files at the repository root (see [Real data](#real-data)), install the R packages above, then run, in order, from `simulations/realistic_simulations/`:
+
+```bash
+cd simulations/realistic_simulations
+python select_subset.py          # once: pick a ~10,000-peptide subset (writes real_sim_data/)
+python generate_data.py          # create perturbed replicates with known true effects
+python run_paqu.py               # fit PAQu to every replicate
+python run_isobayes.py --exp     # fit IsoBayes (calls run_isobayes_persample.R and run_de_methods.R)
+python run_peptide_baselines.py  # naive peptide-level t-test baselines
+python compare_methods.py        # ROC comparison of all methods
+python compare_methods_combined.py  # combined figure
+```
+
+Each script sets `GROUP_SIZE` near the top: `10` reproduces the 10-vs-10 study and `5` the 5-vs-5 study. Use the same value in every script. Seeds and effect sizes (`SEEDS`, `D_SIZES`) are also set there.
+
+**3. Schizophrenia application.** Place all six real-data files at the repository root and run from there:
+
+```bash
+python application/PAQu_application.py
+python application/format_upload.py   # formats the results tables
+```
+
+---
+
+## Real data
+
+The application and the semi-synthetic simulations use postmortem brain data from **103 subjects (53 with schizophrenia, 50 controls)**. Every sample-level file uses the same subject ID, `HU.ID` (for example `HU10020`). These processed files are **not included in this repository**; they are derived from the public proteomics data and the controlled-access RNA-seq data listed under [Data availability](#data-availability).
+
+| File | Contents | Shape |
+|---|---|---|
+| `annotations.csv` | Peptide-to-isoform map | 143,743 rows (peptide–transcript pairs) |
+| `P_values.csv` | Peptide intensities | 103 subjects × 86,059 peptides |
+| `T_values.csv` | Transcript expression | 103 subjects × 53,918 transcripts |
+| `meta_peptide.csv` | Proteomics covariates | 103 rows |
+| `meta_transcript.csv` | RNA-seq covariates | 103 rows |
+| `transcripts-with-significant-tQTL-2024-08-20.txt` | Optional transcript list | 2,165 transcripts |
+
+**`annotations.csv`**: one row per peptide–transcript pair, covering 79,040 unique peptides, 9,169 transcripts (isoforms) and 7,614 genes.
+
+| Column | Meaning |
+|---|---|
+| `PEPTIDE.SEQUENCE` | Peptide as `[prev].SEQUENCE.[next]`; flanking residues in brackets, `-` marks the protein end; lowercase letters are modified residues |
+| `PHOSPHO.SEQUENCES` | Phosphorylated forms, separated by `;` (blank for most rows) |
+| `ISOFORMS` | Ensembl protein ID (ENSP) |
+| `TRANSCRIPTS` | Matching Ensembl transcript ID (ENST); **the isoform key PAQu uses** |
+| `nTRANSCRIPTS` | Number of transcripts the peptide maps to (1–19) |
+| `PROTEINS` | UniProt and/or ENSP accessions, separated by `;` |
+| `GENES` | Gene symbols, separated by `;` |
+| `nGENES` | Number of genes the peptide maps to (1–5) |
+
+**`P_values.csv`**: rows are `HU.ID`, columns are `PEPTIDE.SEQUENCE` strings, values are log2 intensities with no missing values. The 7,019 peptides not listed in `annotations.csv` are ignored.
+
+**`T_values.csv`**: rows are `HU.ID`, columns are ENST IDs, values are log2 expression with no missing values. Only the 9,169 annotated transcripts are used.
+
+**`meta_peptide.csv`**: peptide-level covariates (**Xₚ**) and the condition indicator (**A**).
+
+| Column | Meaning |
+|---|---|
+| `HU.ID` | Subject ID |
+| `DX` | Diagnosis, `Sz` or `C`; becomes the 0/1 condition **A** |
+| `PLEX` | TMT plex (batch), `P1`–`P8`; one-hot encoded |
+| `AGE` | Age in years |
+| `PMI` | Postmortem interval in hours |
+
+**`meta_transcript.csv`**: isoform-level covariates (**Xᵢ**).
+
+| Column | Meaning |
+|---|---|
+| `HU.ID` | Subject ID |
+| `DX` | Diagnosis, `SCZ` or `Control` |
+| `SEX` | Sex, coded 0/1 |
+| `RIN` | RNA integrity number |
+| `INTRONIC`, `INTRAGENIC`, `INTERGENIC`, `rRNA` | RNA-seq read-mapping percentages |
+| `INSTITUTION` | Constant (`Pitt`); dropped by the code |
+| `AOD` | Age at death, whole years |
+
+**`transcripts-with-significant-tQTL-2024-08-20.txt`**: one column, `transcripts`, listing ENST IDs. Used only when `only_tQTL=True`, which is off in the released configuration.
+
+### Data availability
+
+This is the paper's Data, Materials, and Software Availability statement, with links.
+
+- **Proteomics data:** the mass-spectrometry data are in ProteomeXchange/PRIDE under accession [PXD067633](https://www.ebi.ac.uk/pride/archive/projects/PXD067633/public). Brain samples came from the University of Pittsburgh brain bank.
+- **Transcript (RNA-seq) data:** produced by the CommonMind Consortium and available through the NIMH Data Archive, NDA Collection C5032 ([10.15154/nqnz-d106](https://doi.org/10.15154/nqnz-d106)). Access is controlled and requires an NDA data access request. The analyses used the release on Synapse (syn29442530), accessed February 4, 2025.
+- **Code:** this repository, release v1.0.0.
+
+The processed input files described above are derived from these sources as described in the paper's Methods and SI Appendix, section 4.
+
+---
+
+## Authors and contributions
+
+Author roles, from the paper's author contributions statement, in the [CRediT taxonomy](https://credit.niso.org/):
+
+| Author | Roles |
+|---|---|
+| Lorenzo Testa | Conceptualization, Methodology, Investigation, Software, Formal analysis, Writing |
+| Lambertus Klei | Conceptualization, Investigation, Formal analysis, Writing |
+| Alesia Rengle | Investigation, Formal analysis, Writing |
+| Anastasia K. Yocum | Investigation, Resources, Formal analysis |
+| David A. Lewis | Resources |
+| Bernie Devlin | Conceptualization, Methodology, Investigation, Writing |
+| Kathryn Roeder | Conceptualization, Methodology, Investigation, Software, Writing |
+| Matthew L. MacDonald | Conceptualization, Methodology, Investigation, Resources, Writing |
+
+Questions and bug reports are welcome through [GitHub issues](https://github.com/testalorenzo/PAQu/issues).
 
 ---
 
